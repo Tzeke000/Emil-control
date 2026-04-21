@@ -17,9 +17,13 @@ interface Props {
   page: AppPage;
   onNavigate: (page: AppPage) => void;
   state: MissionState;
+  sharedStatePath: string | null;
+  sharedWatchEnabled: boolean;
   onGeneratePacket: () => void;
+  onLaunchEmil: () => void;
   onExport: () => void;
   onImport: () => void;
+  onToggleSharedWatch: (enabled: boolean) => void;
   children: ReactNode;
 }
 
@@ -57,7 +61,19 @@ function RightRail({ agentState, state }: { agentState: AgentState; state: Missi
   );
 }
 
-export function AppShell({ page, onNavigate, state, onGeneratePacket, onExport, onImport, children }: Props) {
+export function AppShell({
+  page,
+  onNavigate,
+  state,
+  sharedStatePath,
+  sharedWatchEnabled,
+  onGeneratePacket,
+  onLaunchEmil,
+  onExport,
+  onImport,
+  onToggleSharedWatch,
+  children,
+}: Props) {
   const currentGoal = state.mainGoals.find((goal) => goal.id === state.agentState.currentMainGoalId) ?? state.mainGoals[0];
 
   return (
@@ -91,8 +107,26 @@ export function AppShell({ page, onNavigate, state, onGeneratePacket, onExport, 
               <StatusPill status={state.agentState.currentStatus} />
               <p className="text-sm text-slate-300">{currentGoal?.title ?? "No active goal"}</p>
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Shared state path: {sharedStatePath ?? "Desktop runtime not detected"}
+            </p>
           </div>
           <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={sharedWatchEnabled}
+                onChange={(event) => onToggleSharedWatch(event.target.checked)}
+              />
+              Watch Shared Files
+            </label>
+            <button
+              className="rounded-md border border-cyan-700 bg-cyan-800/70 px-3 py-1.5 text-sm hover:bg-cyan-700"
+              onClick={onLaunchEmil}
+              type="button"
+            >
+              Launch Emil
+            </button>
             <button
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700"
               onClick={onGeneratePacket}

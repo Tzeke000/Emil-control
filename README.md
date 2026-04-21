@@ -45,6 +45,15 @@ The UX and status model make these doctrines explicit:
   - attach evidence
   - add operator note
 - Import/export mission state JSON
+- Desktop polish:
+  - custom moon-themed app icon across window/exe/installer assets
+  - system tray support (close button hides to tray, tray icon restores app)
+  - first-run desktop shortcut prompt on Windows
+  - top-bar `Launch Emil` quick action hook
+- Shared-state integration:
+  - writes mission files to disk for Emil/OpenClaw interoperability
+  - optional external file watcher that auto-refreshes app state
+  - import/export uses shared bundle schema (`emil-shared-state/v1`)
 
 ## Getting Started
 
@@ -82,6 +91,45 @@ Desktop build:
 npm run tauri build
 ```
 
+## Shared-State Files (Disk Persistence)
+
+Emil Mission Control persists shared state files to:
+
+- `%USERPROFILE%\Documents\EmilMissionControl\shared-state\`
+
+Files written automatically on each meaningful state update:
+
+- `active_mission.json`
+- `agent_state.json`
+- `worklog.jsonl`
+- `sync_packet_latest.json`
+- `sync_packet_latest.txt`
+
+In-app you can:
+
+- see this path in the top bar (`Shared state path`)
+- enable/disable automatic external refresh using `Watch Shared Files`
+
+Full schema contract is documented in:
+
+- `docs/shared-state-schema.md`
+
+## Windows Build Output Paths
+
+After `npm run tauri build`, Windows artifacts are output under:
+
+- NSIS installer (`.exe`): `src-tauri/target/release/bundle/nsis/`
+- MSI installer (`.msi`): `src-tauri/target/release/bundle/msi/`
+- Installed app binary (after user installs):
+  - usually under `%LOCALAPPDATA%\\Programs\\Emil Mission Control\\`
+  - the main executable is `Emil Mission Control.exe`
+
+## Installer + Shortcut Notes
+
+- The NSIS installer is configured with `installMode: both` so users can choose current-user vs machine-wide install.
+- Start menu grouping is set to `Emil Mission Control`.
+- On first app launch, Emil Mission Control asks whether to create a Desktop shortcut (Windows).
+
 ## Project Structure
 
 ```text
@@ -115,6 +163,7 @@ src-tauri/
 
 - Replace local JSON repository with SQLite-backed repository + migrations
 - Add inbound event stream from Emil (task events, step attempts, blocker events)
+- Replace the placeholder `Launch Emil` quick action command with your direct OpenClaw bridge launch command
 - Add outbound sync packet injection transport (CLI bridge or local IPC)
 - Add identity/auth if multi-operator controls are introduced
 - Add evidence attachment storage (local files + hash references)

@@ -15,6 +15,8 @@ import {
 } from "../types/models";
 
 const repository = new LocalJsonRepository();
+let stopSharedWatcher: (() => void) | null = null;
+const WATCH_PREF_KEY = "emil_shared_state_watch_enabled";
 
 type NewTaskInput = Pick<
   Task,
@@ -24,6 +26,9 @@ type NewTaskInput = Pick<
 interface MissionStore {
   state: MissionState | null;
   loading: boolean;
+  startupError: string | null;
+  sharedStatePath: string | null;
+  sharedWatchEnabled: boolean;
   selectedTaskId: string | null;
   search: string;
   statusFilter: EntityStatus | "all";
@@ -35,6 +40,9 @@ interface MissionStore {
   setStatusFilter: (value: EntityStatus | "all") => void;
   setPriorityFilter: (value: Task["priority"] | "all") => void;
   setSortBy: (value: "priority" | "due" | "updated") => void;
+  setSharedWatchEnabled: (enabled: boolean) => void;
+  startSharedWatcher: () => void;
+  stopSharedWatcher: () => void;
   createTask: (input: NewTaskInput) => void;
   editTask: (taskId: string, patch: Partial<Task>) => void;
   deleteTask: (taskId: string) => void;
@@ -72,20 +80,70 @@ const updateTask = (state: MissionState, taskId: string, patch: Partial<Task>) =
 export const useMissionStore = create<MissionStore>((set, get) => ({
   state: null,
   loading: true,
+  startupError: null,
+  sharedStatePath: null,
+  sharedWatchEnabled: localStorage.getItem(WATCH_PREF_KEY) !== "false",
   selectedTaskId: null,
   search: "",
   statusFilter: "all",
   priorityFilter: "all",
   sortBy: "priority",
   boot: async () => {
-    const state = await repository.load();
-    set({ state, loading: false, selectedTaskId: state.agentState.currentTaskId });
+    console.info("[startup] store hydration start");
+    try {
+      const state = await repository.load();
+      await repository.save(state);
+      const sharedStatePath = await repository.getSharedStatePath();
+      console.info("[startup] store hydration success");
+      set({
+        state,
+        loading: false,
+        startupError: null,
+        sharedStatePath,
+        selectedTaskId: state.agentState.currentTaskId,
+      });
+      if (get().sharedWatchEnabled) {
+        get().startSharedWatcher();
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("[startup] store hydration failure", error);
+      set({
+        state: null,
+        loading: false,
+        startupError: `Store hydration failed: ${message}`,
+      });
+    }
   },
   selectTask: (id) => set({ selectedTaskId: id }),
   setSearch: (value) => set({ search: value }),
   setStatusFilter: (value) => set({ statusFilter: value }),
   setPriorityFilter: (value) => set({ priorityFilter: value }),
   setSortBy: (value) => set({ sortBy: value }),
+  setSharedWatchEnabled: (enabled) => {
+    localStorage.setItem(WATCH_PREF_KEY, String(enabled));
+    set({ sharedWatchEnabled: enabled });
+    if (enabled) {
+      get().startSharedWatcher();
+    } else {
+      get().stopSharedWatcher();
+    }
+  },
+  startSharedWatcher: () => {
+    const store = get();
+    if (!store.sharedWatchEnabled || stopSharedWatcher) return;
+    console.info("[shared-state] watcher enabled");
+    stopSharedWatcher = repository.watchSharedState((next) => {
+      set({ state: next, selectedTaskId: next.agentState.currentTaskId, loading: false, startupError: null });
+    });
+  },
+  stopSharedWatcher: () => {
+    if (stopSharedWatcher) {
+      stopSharedWatcher();
+      stopSharedWatcher = null;
+      console.info("[shared-state] watcher disabled");
+    }
+  },
   createTask: (input) => {
     const store = get();
     if (!store.state) return;
@@ -387,10 +445,15 @@ export const useMissionStore = create<MissionStore>((set, get) => ({
     await repository.exportState(store.state);
   },
   importState: async () => {
-    const imported = await repository.importState();
-    if (!imported) return;
-    await repository.save(imported);
-    set({ state: imported, selectedTaskId: imported.agentState.currentTaskId });
+    try {
+      const imported = await repository.importState();
+      if (!imported) return;
+      await repository.save(imported);
+      set({ state: imported, selectedTaskId: imported.agentState.currentTaskId });
+    } catch (error) {
+      console.error("[shared-state] import failed", error);
+      window.alert(error instanceof Error ? error.message : String(error));
+    }
   },
   savePacketToDisk: async (content, extension) => {
     await repository.saveSyncPacket(content, extension);
